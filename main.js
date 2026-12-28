@@ -108,6 +108,25 @@ function fmValueText(v) {
   return String(v);
 }
 
+function hasLinkedProject(cage) {
+  return fmValueText(cage.fm.project).trim() !== "";
+}
+
+const GENOTYPE_PURPOSE_CATEGORIES = ["繁育", "标准", "其他"];
+
+// 固定三项只从 purpose 原值归类：仅“繁育”“标准”单列，其余值均计“其他”。
+function genotypePurposeCategory(purpose) {
+  const value = String(purpose || "").trim();
+  return value === "繁育" || value === "标准" ? value : "其他";
+}
+
+function genotypeMatchesQuery(genotype, query) {
+  const tokens = String(query || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const value = String(genotype || "").toLowerCase();
+  return tokens.every((token) => value.includes(token));
+}
+
 function fmtDate(d) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
@@ -206,10 +225,26 @@ class CageBoardView extends ItemView {
     this.searchBtnEl = null;
     this.searchCountEl = null;
     this.resultsSeq = 0;
-    this.filterMode = "all";     // all | today | overdue | recent | project
-    this.filterProject = null;   // filterMode = "project" 时的项目键（"" = 未归属）
+    // 各筛选维度独立保存：不同维度之间取交集，同一维度内多选取并集。
+    this.filters = {
+      time: null,          // null | today | overdue | recent
+      project: null,       // null = 未筛选；"" = 未归属项目
+      genotypes: new Set(),
+      purposes: new Set(),
+    };
+    this.genotypeQuery = "";     // 基因型菜单内的搜索关键词
+    this.genotypeOptions = [];
+    this.timeBtnEl = null;
+    this.timeMenuEl = null;
     this.projBtnEl = null;
     this.projMenuEl = null;
+    this.genotypeBtnEl = null;
+    this.genotypeMenuEl = null;
+    this.genotypeSearchEl = null;
+    this.genotypeSummaryEl = null;
+    this.genotypeListEl = null;
+    this.purposeBtnEl = null;
+    this.purposeMenuEl = null;
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -243,8 +278,14 @@ class CageBoardView extends ItemView {
     this.registerDomEvent(document, "click", (evt) => {
       const menu = this.searchMenuEl, btn = this.searchBtnEl;
       if (menu && btn && !menu.contains(evt.target) && !btn.contains(evt.target)) menu.removeClass("cb-open");
+      const timeMenuEl = this.timeMenuEl, timeBtnEl = this.timeBtnEl;
+      if (timeMenuEl && timeBtnEl && timeMenuEl.hasClass("cb-open") && !timeMenuEl.contains(evt.target) && !timeBtnEl.contains(evt.target)) timeMenuEl.removeClass("cb-open");
       const pm = this.projMenuEl, pb = this.projBtnEl;
       if (pm && pb && !pm.contains(evt.target) && !pb.contains(evt.target)) pm.removeClass("cb-open");
+      const gm = this.genotypeMenuEl, gb = this.genotypeBtnEl;
+      if (gm && gb && gm.hasClass("cb-open") && !gm.contains(evt.target) && !gb.contains(evt.target)) this.closeGenotypeMenu();
+      const tm = this.purposeMenuEl, tb = this.purposeBtnEl;
+      if (tm && tb && tm.hasClass("cb-open") && !tm.contains(evt.target) && !tb.contains(evt.target)) this.closePurposeMenu();
     });
   }
 
@@ -298,6 +339,56 @@ class CageBoardView extends ItemView {
       if (!hit) return false;
     }
     return true;
+  }
+
+  // 是否已有筛选条件；except 用于计算某一筛选框自己的候选数量。
+  hasActiveFilters(except) {
+    const f = this.filters;
+    return (except !== "time" && f.time !== null)
+      || (except !== "project" && f.project !== null)
+      || (except !== "genotypes" && f.genotypes.size > 0)
+      || (except !== "purposes" && f.purposes.size > 0);
+  }
+
+  // 跨维度取交集；基因型和笼位类型的多选在各自维度内取并集。
+  matchesFilters(cage, except) {
+    const f = this.filters;
+    if (except !== "time" && f.time !== null && !cage.cats[f.time]) return false;
+    if (except !== "project" && f.project !== null && (cage.projKey || "") !== f.project) return false;
+    if (except !== "genotypes" && f.genotypes.size > 0 && !f.genotypes.has(fmValueText(cage.fm.genotype).trim())) return false;
+    if (except !== "purposes" && f.purposes.size > 0 && !f.purposes.has(fmValueText(cage.fm.purpose).trim())) return false;
+    return true;
+  }
+
+  applyFilters(cages, except) {
+    if (!this.hasActiveFilters(except)) return cages;
+    return cages.filter((c) => this.matchesFilters(c, except));
+  }
+
+  closeAllFilterMenus() {
+    if (this.timeMenuEl) this.timeMenuEl.removeClass("cb-open");
+    if (this.projMenuEl) this.projMenuEl.removeClass("cb-open");
+    if (this.genotypeMenuEl) this.genotypeMenuEl.removeClass("cb-open");
+    if (this.purposeMenuEl) this.purposeMenuEl.removeClass("cb-open");
+    this.genotypeQuery = "";
+  }
+
+  clearFilters() {
+    this.filters.time = null;
+    this.filters.project = null;
+    this.filters.genotypes.clear();
+    this.filters.purposes.clear();
+    this.closeAllFilterMenus();
+  }
+
+  describeActiveFilters() {
+    const labels = { today: "今天", overdue: "逾期", recent: "最近" };
+    const parts = [];
+    if (this.filters.time !== null) parts.push("时间：" + labels[this.filters.time]);
+    if (this.filters.project !== null) parts.push("项目：" + (this.filters.project || "未归属"));
+    if (this.filters.genotypes.size > 0) parts.push("基因型：" + [...this.filters.genotypes].join("、"));
+    if (this.filters.purposes.size > 0) parts.push("笼位类型：" + [...this.filters.purposes].join("、"));
+    return parts.join("；");
   }
 
   // 搜索栏：检索域下拉（复选）+ 关键词输入 + 清空 + 命中计数
@@ -755,68 +846,313 @@ class CageBoardView extends ItemView {
     return hit ? hit.basename : linktext;
   }
 
-  // 筛选按钮行：点击切换下方笼位列表；再点一次回到「全部」
-  renderFilterBar(host, cages) {
-    const bar = host.createDiv({ cls: "cb-filterbar" });
-    const counts = { all: cages.length, today: 0, overdue: 0, recent: 0 };
-    const projCounts = new Map();
-    for (const c of cages) {
-      if (c.cats.today) counts.today++;
-      if (c.cats.overdue) counts.overdue++;
-      if (c.cats.recent) counts.recent++;
-      const pk = c.projKey || "";
-      projCounts.set(pk, (projCounts.get(pk) || 0) + 1);
+  // 基因型筛选项：值取笼位 genotype；按 purpose 原值归入繁育/标准/其他，projects 计关联项目的笼位数。
+  buildGenotypeOptions(cages) {
+    const options = new Map();
+    for (const cage of cages) {
+      const genotype = fmValueText(cage.fm.genotype).trim();
+      if (!genotype) continue;
+      let item = options.get(genotype);
+      if (!item) {
+        item = { genotype, purposeCounts: { "繁育": 0, "标准": 0, "其他": 0 }, projects: 0, total: 0 };
+        options.set(genotype, item);
+      }
+      item.total++;
+      const category = genotypePurposeCategory(cage.fm.purpose);
+      item.purposeCounts[category]++;
+      if (hasLinkedProject(cage)) item.projects++;
+    }
+    return [...options.values()].sort((a, b) => b.total - a.total || a.genotype.localeCompare(b.genotype));
+  }
+
+  // 笼位类型：直接取笼位 purpose 的非空原值，用于多选筛选。
+  buildPurposeOptions(cages) {
+    const counts = new Map();
+    for (const cage of cages) {
+      const purpose = fmValueText(cage.fm.purpose).trim();
+      if (!purpose) continue;
+      counts.set(purpose, (counts.get(purpose) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([purpose, total]) => ({ purpose, total }));
+  }
+
+  closeGenotypeMenu() {
+    if (this.genotypeMenuEl) this.genotypeMenuEl.removeClass("cb-open");
+    this.genotypeQuery = "";
+  }
+
+  closePurposeMenu() {
+    if (this.purposeMenuEl) this.purposeMenuEl.removeClass("cb-open");
+  }
+
+  // 只重绘菜单内的命中列表与汇总，保持搜索框焦点；三项按 purpose 归类，projects 按关联 project 的笼位数计。
+  renderGenotypeMenuContent() {
+    const listEl = this.genotypeListEl;
+    const summaryEl = this.genotypeSummaryEl;
+    if (!listEl || !summaryEl) return;
+
+    const query = this.genotypeQuery.trim();
+    const hits = this.genotypeOptions.filter((item) => genotypeMatchesQuery(item.genotype, query));
+    const purposeTotals = { "繁育": 0, "标准": 0, "其他": 0 };
+    let projectCount = 0;
+    for (const item of hits) {
+      for (const category of GENOTYPE_PURPOSE_CATEGORIES) purposeTotals[category] += item.purposeCounts[category];
+      projectCount += item.projects;
+    }
+    const purposeParts = GENOTYPE_PURPOSE_CATEGORIES.map((category) => purposeTotals[category] + " " + category);
+    const summary = "（" + purposeParts.join(" + ") + ", " + projectCount + " projets）";
+    const prefix = query ? "命中：" : (this.hasActiveFilters("genotypes") || this.searchKeyword.trim() ? "候选：" : "所有：");
+    summaryEl.setText(prefix + summary);
+
+    listEl.empty();
+    if (hits.length === 0) {
+      listEl.createDiv({ cls: "cb-genotype-empty", text: "没有匹配的基因型" });
+      return;
     }
 
-    const chip = (label, mode, count) => {
-      const b = bar.createEl("button", { cls: "cb-chip" + (this.filterMode === mode ? " cb-chip-active" : ""), attr: { type: "button" } });
-      b.createSpan({ cls: "cb-chip-label", text: label });
-      b.createSpan({ cls: "cb-chip-count", text: String(count) });
-      b.addEventListener("click", () => {
-        this.filterMode = this.filterMode === mode ? "all" : mode;
-        this.filterProject = null;
+    for (const item of hits) {
+      const opt = listEl.createDiv({ cls: "cb-proj-option cb-genotype-option" });
+      const cb = opt.createEl("input", { attr: { type: "checkbox", "aria-label": "选择基因型 " + item.genotype } });
+      cb.checked = this.filters.genotypes.has(item.genotype);
+      cb.addEventListener("change", () => {
+        if (cb.checked) this.filters.genotypes.add(item.genotype);
+        else this.filters.genotypes.delete(item.genotype);
         this.renderResults();
       });
-      return b;
-    };
-    chip("全部", "all", counts.all);
-    chip("今天要处理", "today", counts.today);
-    chip("逾期", "overdue", counts.overdue);
-    chip("最近", "recent", counts.recent);
+      opt.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        if (evt.target === cb) return;
+        cb.checked = !cb.checked;
+        cb.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      opt.createSpan({ cls: "cb-proj-opt-label", text: item.genotype });
+      const purposeParts = GENOTYPE_PURPOSE_CATEGORIES.map((category) => item.purposeCounts[category] + " " + category);
+      opt.createSpan({ cls: "cb-genotype-count", text: "（" + purposeParts.join(" + ") + "）" });
+    }
+  }
 
-    // 按项目筛选：点击列出所有项目，选一个项目列出归属它的笼位
-    const projLabel = this.filterMode === "project"
-      ? (this.filterProject ? "项目：" + this.filterProject : "项目：未归属")
-      : "按项目";
-    const pb = bar.createEl("button", { cls: "cb-chip" + (this.filterMode === "project" ? " cb-chip-active" : ""), attr: { type: "button", title: "按项目筛选笼位" } });
-    pb.createSpan({ cls: "cb-chip-label", text: projLabel });
-    pb.createSpan({ cls: "cb-chip-caret", text: "▾" });
-    const menu = bar.createDiv({ cls: "cb-proj-menu" });
-    this.projBtnEl = pb;
-    this.projMenuEl = menu;
-    pb.addEventListener("click", (evt) => {
-      evt.stopPropagation();
-      menu.toggleClass("cb-open", !menu.hasClass("cb-open"));
+  // 筛选按钮行：时间 / 项目 / 基因型 / 笼位类型四个维度取交集。
+  // 每个选项的数字只排除当前维度统计，表示在其余条件下该选项还有多少候选。
+  renderFilterBar(host, cages) {
+    const bar = host.createDiv({ cls: "cb-filterbar" });
+    const chipClass = (active) => "cb-chip" + (active ? " cb-chip-active" : "");
+
+    // 时间：今天 / 逾期 / 最近合并为一个单选筛选框。
+    const timeLabels = { today: "今天", overdue: "逾期", recent: "最近" };
+    const activeTime = this.filters.time;
+    const timeLabel = activeTime === null ? "时间" : "时间：" + timeLabels[activeTime];
+    const timeBtn = bar.createEl("button", {
+      cls: chipClass(activeTime !== null),
+      attr: { type: "button", title: activeTime === null ? "按任务到期时间筛选" : "当前时间筛选：" + timeLabels[activeTime] },
     });
+    timeBtn.createSpan({ cls: "cb-chip-label", text: timeLabel });
+    timeBtn.createSpan({ cls: "cb-chip-caret", text: "▾" });
+    const timeMenu = bar.createDiv({ cls: "cb-proj-menu cb-time-menu" });
+    this.timeBtnEl = timeBtn;
+    this.timeMenuEl = timeMenu;
+    timeBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      if (timeMenu.hasClass("cb-open")) { timeMenu.removeClass("cb-open"); return; }
+      this.closeAllFilterMenus();
+      timeMenu.addClass("cb-open");
+    });
+    const timeCounts = { today: 0, overdue: 0, recent: 0 };
+    for (const c of this.applyFilters(cages, "time")) {
+      if (c.cats.today) timeCounts.today++;
+      if (c.cats.overdue) timeCounts.overdue++;
+      if (c.cats.recent) timeCounts.recent++;
+    }
+    const timeOptions = [["today", "今天"], ["overdue", "逾期"], ["recent", "最近"]];
+    for (const [key, label] of timeOptions) {
+      const active = activeTime === key;
+      const opt = timeMenu.createEl("button", {
+        cls: "cb-proj-option cb-menu-option" + (active ? " cb-option-active" : ""),
+        attr: { type: "button", "aria-pressed": active ? "true" : "false", title: key === "recent" ? "逾期，或今天起 7 天内到期" : "到期日为" + label },
+      });
+      opt.createSpan({ cls: "cb-proj-opt-label", text: label });
+      opt.createSpan({ cls: "cb-chip-count", text: String(timeCounts[key]) });
+      opt.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        this.filters.time = active ? null : key;
+        timeMenu.removeClass("cb-open");
+        this.renderResults();
+      });
+    }
+    timeMenu.createDiv({ cls: "cb-time-hint", text: "最近 = 逾期或今天起 7 天内到期" });
 
-    const keys = [...projCounts.keys()].sort((a, b) => {
+    // 项目：单选。
+    const activeProject = this.filters.project;
+    const projLabel = activeProject === null ? "按项目" : (activeProject ? "项目：" + activeProject : "项目：未归属");
+    const projBtn = bar.createEl("button", {
+      cls: chipClass(activeProject !== null),
+      attr: { type: "button", title: activeProject === null ? "按项目筛选笼位" : "当前项目：" + (activeProject || "未归属") },
+    });
+    projBtn.createSpan({ cls: "cb-chip-label", text: projLabel });
+    projBtn.createSpan({ cls: "cb-chip-caret", text: "▾" });
+    const projMenu = bar.createDiv({ cls: "cb-proj-menu" });
+    this.projBtnEl = projBtn;
+    this.projMenuEl = projMenu;
+    projBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      if (projMenu.hasClass("cb-open")) { projMenu.removeClass("cb-open"); return; }
+      this.closeAllFilterMenus();
+      projMenu.addClass("cb-open");
+    });
+    const projCounts = new Map();
+    for (const c of cages) projCounts.set(c.projKey || "", 0);
+    for (const c of this.applyFilters(cages, "project")) {
+      const key = c.projKey || "";
+      projCounts.set(key, (projCounts.get(key) || 0) + 1);
+    }
+    if (activeProject !== null && !projCounts.has(activeProject)) projCounts.set(activeProject, 0);
+    const projKeys = [...projCounts.keys()].sort((a, b) => {
       if (!a) return 1;                    // 未归属 排最后
       if (!b) return -1;
       return a.localeCompare(b);
     });
-    for (const key of keys) {
-      const opt = menu.createDiv({ cls: "cb-proj-option" });
-      if (this.filterMode === "project" && (this.filterProject || "") === key) opt.addClass("cb-proj-active");
+    for (const key of projKeys) {
+      const active = activeProject === key;
+      const opt = projMenu.createEl("button", {
+        cls: "cb-proj-option cb-menu-option" + (active ? " cb-option-active" : ""),
+        attr: { type: "button", "aria-pressed": active ? "true" : "false" },
+      });
       opt.createSpan({ cls: "cb-proj-opt-label", text: key || "（未归属项目）" });
       opt.createSpan({ cls: "cb-chip-count", text: String(projCounts.get(key)) });
-      opt.addEventListener("click", () => {
-        if (this.filterMode === "project" && (this.filterProject || "") === key) { this.filterMode = "all"; this.filterProject = null; }
-        else { this.filterMode = "project"; this.filterProject = key; }
-        menu.removeClass("cb-open");
+      opt.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        this.filters.project = active ? null : key;
+        projMenu.removeClass("cb-open");
         this.renderResults();
       });
     }
-    if (keys.length === 0) menu.createDiv({ cls: "cb-proj-option", text: "暂无项目" });
+    if (projKeys.length === 0) projMenu.createDiv({ cls: "cb-proj-option", text: "暂无项目" });
+
+    // 基因型：多选，选项之间取并集；菜单顶部搜索框只筛选项。
+    const selectedGenotypes = [...this.filters.genotypes];
+    const genotypeActive = selectedGenotypes.length > 0;
+    const genotypeLabel = genotypeActive
+      ? (selectedGenotypes.length === 1 ? "基因型：" + selectedGenotypes[0] : "基因型：已选 " + selectedGenotypes.length + " 项")
+      : "按基因型";
+    const genotypeBtn = bar.createEl("button", {
+      cls: chipClass(genotypeActive),
+      attr: { type: "button", title: genotypeActive ? "已选：" + selectedGenotypes.join("、") : "按基因型筛选笼位" },
+    });
+    genotypeBtn.createSpan({ cls: "cb-chip-label", text: genotypeLabel });
+    genotypeBtn.createSpan({ cls: "cb-chip-caret", text: "▾" });
+    const genotypeMenu = bar.createDiv({ cls: "cb-proj-menu cb-genotype-menu" });
+    this.genotypeBtnEl = genotypeBtn;
+    this.genotypeMenuEl = genotypeMenu;
+
+    const genotypeOptionBase = this.buildGenotypeOptions(cages);
+    for (const genotype of selectedGenotypes) {
+      if (!genotypeOptionBase.some((item) => item.genotype === genotype)) {
+        genotypeOptionBase.push({ genotype, purposeCounts: { "繁育": 0, "标准": 0, "其他": 0 }, projects: 0, total: 0 });
+      }
+    }
+    const genotypeCounts = new Map(this.buildGenotypeOptions(this.applyFilters(cages, "genotypes")).map((item) => [item.genotype, item]));
+    this.genotypeOptions = genotypeOptionBase.map((item) => genotypeCounts.get(item.genotype) || {
+      genotype: item.genotype, purposeCounts: { "繁育": 0, "标准": 0, "其他": 0 }, projects: 0, total: 0,
+    });
+
+    const header = genotypeMenu.createDiv({ cls: "cb-genotype-header" });
+    const ginput = header.createEl("input", {
+      cls: "cb-genotype-search",
+      attr: { type: "search", placeholder: "搜索基因型…", spellcheck: "false", "aria-label": "搜索基因型" },
+    });
+    ginput.value = this.genotypeQuery;
+    const gsummary = header.createDiv({ cls: "cb-genotype-summary" });
+    const glist = genotypeMenu.createDiv({ cls: "cb-genotype-list" });
+    this.genotypeSearchEl = ginput;
+    this.genotypeSummaryEl = gsummary;
+    this.genotypeListEl = glist;
+    this.renderGenotypeMenuContent();
+
+    ginput.addEventListener("input", (evt) => {
+      if (evt.isComposing) return;
+      this.genotypeQuery = ginput.value;
+      this.renderGenotypeMenuContent();
+    });
+    ginput.addEventListener("compositionend", () => {
+      this.genotypeQuery = ginput.value;
+      this.renderGenotypeMenuContent();
+    });
+    ginput.addEventListener("keydown", (evt) => {
+      if (evt.key !== "Escape") return;
+      evt.preventDefault();
+      this.closeGenotypeMenu();
+      genotypeBtn.focus();
+    });
+    genotypeBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      if (genotypeMenu.hasClass("cb-open")) { this.closeGenotypeMenu(); return; }
+      this.closeAllFilterMenus();
+      this.genotypeQuery = "";
+      ginput.value = "";
+      this.renderGenotypeMenuContent();
+      genotypeMenu.addClass("cb-open");
+      ginput.focus();
+    });
+
+    // 笼位类型：多选，选项之间取并集。
+    const purposeOptions = this.buildPurposeOptions(cages);
+    for (const purpose of this.filters.purposes) {
+      if (!purposeOptions.some((item) => item.purpose === purpose)) purposeOptions.push({ purpose, total: 0 });
+    }
+    const purposeCounts = new Map(this.buildPurposeOptions(this.applyFilters(cages, "purposes")).map((item) => [item.purpose, item.total]));
+    const selectedPurposes = [...this.filters.purposes];
+    const purposeActive = selectedPurposes.length > 0;
+    const purposeLabel = purposeActive
+      ? (selectedPurposes.length === 1 ? "笼位类型：" + selectedPurposes[0] : "笼位类型：已选 " + selectedPurposes.length + " 项")
+      : "按笼位类型";
+    const purposeBtn = bar.createEl("button", {
+      cls: chipClass(purposeActive),
+      attr: { type: "button", title: purposeActive ? "已选：" + selectedPurposes.join("、") : "按笼位类型筛选笼位" },
+    });
+    purposeBtn.createSpan({ cls: "cb-chip-label", text: purposeLabel });
+    purposeBtn.createSpan({ cls: "cb-chip-caret", text: "▾" });
+    const purposeMenu = bar.createDiv({ cls: "cb-proj-menu cb-purpose-menu" });
+    this.purposeBtnEl = purposeBtn;
+    this.purposeMenuEl = purposeMenu;
+    purposeBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      if (purposeMenu.hasClass("cb-open")) { this.closePurposeMenu(); return; }
+      this.closeAllFilterMenus();
+      purposeMenu.addClass("cb-open");
+    });
+    for (const item of purposeOptions) {
+      const purpose = item.purpose;
+      const opt = purposeMenu.createDiv({ cls: "cb-proj-option cb-purpose-option" });
+      const cb = opt.createEl("input", { attr: { type: "checkbox", "aria-label": "选择笼位类型 " + purpose } });
+      cb.checked = this.filters.purposes.has(purpose);
+      cb.addEventListener("change", () => {
+        if (cb.checked) this.filters.purposes.add(purpose);
+        else this.filters.purposes.delete(purpose);
+        this.renderResults();
+      });
+      opt.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        if (evt.target === cb) return;
+        cb.checked = !cb.checked;
+        cb.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      opt.createSpan({ cls: "cb-proj-opt-label", text: purpose });
+      opt.createSpan({ cls: "cb-genotype-count", text: String(purposeCounts.get(purpose) || 0) });
+    }
+    if (purposeOptions.length === 0) purposeMenu.createDiv({ cls: "cb-proj-option", text: "暂无笼位类型" });
+
+    const clearBtn = bar.createEl("button", {
+      cls: "cb-chip cb-filter-clear",
+      attr: { type: "button", "aria-label": "清除全部筛选条件", title: "清除全部筛选条件；搜索关键词用搜索栏的 × 清除" },
+    });
+    clearBtn.setText("Clear");
+    clearBtn.disabled = !this.hasActiveFilters();
+    clearBtn.addEventListener("click", () => {
+      if (!this.hasActiveFilters()) return;
+      this.clearFilters();
+      this.renderResults();
+    });
   }
 
   async render() {
@@ -830,6 +1166,14 @@ class CageBoardView extends ItemView {
   async renderResults() {
     const seq = ++this.resultsSeq;
     const s = this.plugin.settings;
+    const menuOpen = {
+      time: !!(this.timeMenuEl && this.timeMenuEl.hasClass("cb-open")),
+      project: !!(this.projMenuEl && this.projMenuEl.hasClass("cb-open")),
+      genotype: !!(this.genotypeMenuEl && this.genotypeMenuEl.hasClass("cb-open")),
+      purpose: !!(this.purposeMenuEl && this.purposeMenuEl.hasClass("cb-open")),
+    };
+    const genotypeMenuScroll = this.genotypeListEl ? this.genotypeListEl.scrollTop : 0;
+    const genotypeSearchFocused = !!(this.genotypeSearchEl && document.activeElement === this.genotypeSearchEl);
     for (const el of Array.from(this.rootEl.children)) if (el.hasClass("cb-results")) el.remove();
     const host = this.rootEl.createDiv({ cls: "cb-results" });
 
@@ -857,13 +1201,13 @@ class CageBoardView extends ItemView {
       if (s.sortBy === "mice") return b.mice.length - a.mice.length || a.file.basename.localeCompare(b.file.basename);
       return a.file.basename.localeCompare(b.file.basename);
     });
+    const totalCages = cages.length;
 
     // 关键词过滤（计数显示在搜索栏）
     const allFields = this.discoverSearchFields();
     const kw = this.searchKeyword.trim().toLowerCase();
     const tokens = kw ? kw.split(/\s+/) : [];
     const matched = tokens.length ? cages.filter((c) => this.matchCage(c, tokens, allFields)) : cages;
-    if (this.searchCountEl) this.searchCountEl.setText(tokens.length ? matched.length + " / " + cages.length : "");
 
     // 预解析各笼位 Timeline：分类（今天 / 逾期 / 最近）+ 项目键；卡片渲染直接复用
     const now = new Date();
@@ -874,24 +1218,27 @@ class CageBoardView extends ItemView {
     }));
     if (seq !== this.resultsSeq) return;
 
-    // 筛选按钮行（原统计行位置）：全部 / 今天要处理 / 逾期 / 最近 / 按项目
+    // 筛选按钮行：时间 / 项目 / 基因型 / 笼位类型独立生效，跨维度取交集。
     this.renderFilterBar(host, matched);
+    if (menuOpen.time && this.timeMenuEl) this.timeMenuEl.addClass("cb-open");
+    if (menuOpen.project && this.projMenuEl) this.projMenuEl.addClass("cb-open");
+    if (menuOpen.genotype && this.genotypeMenuEl) {
+      this.genotypeMenuEl.addClass("cb-open");
+      if (this.genotypeListEl) this.genotypeListEl.scrollTop = genotypeMenuScroll;
+      if (genotypeSearchFocused && this.genotypeSearchEl) this.genotypeSearchEl.focus();
+    }
+    if (menuOpen.purpose && this.purposeMenuEl) this.purposeMenuEl.addClass("cb-open");
 
-    // 应用当前筛选
-    cages = matched;
-    if (this.filterMode === "today") cages = matched.filter((c) => c.cats.today);
-    else if (this.filterMode === "overdue") cages = matched.filter((c) => c.cats.overdue);
-    else if (this.filterMode === "recent") cages = matched.filter((c) => c.cats.recent);
-    else if (this.filterMode === "project") cages = matched.filter((c) => (c.projKey || "") === (this.filterProject || ""));
+    // 应用当前筛选：不同筛选框之间取交集，同一多选框内取并集。
+    cages = this.applyFilters(matched);
+    if (this.searchCountEl) this.searchCountEl.setText("显示 " + cages.length + " / " + totalCages);
 
     if (cages.length === 0) {
-      let msg;
-      if (this.filterMode === "today") msg = "今天没有要处理的笼位";
-      else if (this.filterMode === "overdue") msg = "没有逾期的笼位";
-      else if (this.filterMode === "recent") msg = "最近（7 天内 + 逾期）没有需要处理的笼位";
-      else if (this.filterMode === "project") msg = this.filterProject ? "项目「" + this.filterProject + "」下没有笼位" : "没有未归属项目的笼位";
-      else if (tokens.length) msg = "没有匹配 “" + this.searchKeyword.trim() + "” 的笼位";
-      else msg = "没有符合筛选条件的笼位";
+      const conditions = [];
+      if (tokens.length) conditions.push("关键词 “" + this.searchKeyword.trim() + "”");
+      const filterDesc = this.describeActiveFilters();
+      if (filterDesc) conditions.push(filterDesc);
+      const msg = conditions.length ? "没有同时满足以下条件的笼位：" + conditions.join("；") : "没有可显示的笼位";
       host.createDiv({ cls: "cb-empty", text: msg });
       return;
     }

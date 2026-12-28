@@ -1,6 +1,6 @@
 {
   "name": "obsidian-cage-board",
-  "version": "1.2.0",
+  "version": "1.9.0",
   "description": "Cage management board for animal facilities (Obsidian plugin).",
   "main": "main.js",
   "keywords": [

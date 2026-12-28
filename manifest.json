@@ -1,9 +1,9 @@
 {
   "id": "cage-board",
   "name": "Cage Board",
-  "version": "1.2.0",
+  "version": "1.9.0",
   "minAppVersion": "1.4.0",
-  "description": "Manage animal facility cages on a board: filter by today's tasks, overdue, upcoming, and project, with one card per cage.",
+  "description": "Manage animal facility cages on a board: combine time, project, genotype, and cage type filters, with one card per cage.",
   "author": "qiuyu-cao",
   "authorUrl": "https://github.com/qiuyu-cao",
   "isDesktopOnly": false

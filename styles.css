@@ -1,4 +1,12 @@
 /* ============ 笼位看板 Cage Board ============ */
+/* Obsidian 会给自定义视图的 .view-content 加移动端底部 padding；键盘弹出时
+   该 padding 与缩小后的可用高度叠加，会把内容区压成一条窄带。内置视图会
+   按 data-type 重置它；本视图由 .cage-board-root 自己负责内边距和滚动。 */
+.workspace-leaf-content[data-type="cage-board-view"] .view-content {
+  padding: 0;
+  overflow: hidden;
+}
+
 .cage-board-root {
   padding: 12px;
   overflow-y: auto;

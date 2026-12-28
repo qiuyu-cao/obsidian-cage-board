@@ -1,7 +1,7 @@
 {
   "id": "cage-board",
   "name": "Cage Board",
-  "version": "1.10.2",
+  "version": "1.10.3",
   "minAppVersion": "1.4.0",
   "description": "Manage animal facility cages on a board: combine time, project, genotype, and cage type filters, with one card per cage.",
   "author": "qiuyu-cao",

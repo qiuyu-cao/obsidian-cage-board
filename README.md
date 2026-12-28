@@ -4,7 +4,7 @@ A cage management board for animal facilities, built as an [Obsidian](https://ob
 
 Works on desktop and mobile. Fully offline — no network requests, no telemetry.
 
-> **Status:** version 1.10.1. The UI text is currently in Chinese, and the board reads a fixed set of vault conventions (see [Vault conventions](#vault-conventions)). Configurable paths and an English/i18n interface are planned.
+> **Status:** version 1.10.2. The UI text is currently in Chinese, and the board reads a fixed set of vault conventions (see [Vault conventions](#vault-conventions)). Configurable paths and an English/i18n interface are planned.
 
 ## Features
 
@@ -75,7 +75,7 @@ Cage properties read from frontmatter: `purpose`, `genotype`, `project`, `strain
 
 - Dragging a note **from within Obsidian** works on desktop and mobile.
 - Dragging a file **from the OS file explorer** onto the `project` field uses a desktop-only API and is unavailable on mobile.
-- On Android, the Cage Board search inputs use plain text entry with autocomplete disabled so third-party keyboards do not open a full-screen search-candidate panel over the board.
+- On Android, the Cage Board search inputs use plain text entry with search semantics and autocomplete disabled so third-party keyboards do not open a full-screen search-candidate panel over the board.
 
 ## Privacy
 

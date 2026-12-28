@@ -436,7 +436,7 @@ class CageBoardView extends ItemView {
       });
     }
 
-    const input = bar.createEl("input", { cls: "cb-search-input", attr: { type: "search", placeholder: "关键词…（空格分隔多个）", spellcheck: "false" } });
+    const input = bar.createEl("input", { cls: "cb-search-input", attr: { type: "text", role: "searchbox", placeholder: "关键词…（空格分隔多个）", spellcheck: "false", autocomplete: "off", autocorrect: "off", autocapitalize: "off", enterkeyhint: "done" } });
     input.value = this.searchKeyword;
     const apply = () => { this.searchKeyword = input.value; };
     input.addEventListener("input", (evt) => { if (evt.isComposing) return; apply(); this.scheduleResultsRender(); });
@@ -1059,7 +1059,7 @@ class CageBoardView extends ItemView {
     const header = genotypeMenu.createDiv({ cls: "cb-genotype-header" });
     const ginput = header.createEl("input", {
       cls: "cb-genotype-search",
-      attr: { type: "search", placeholder: "搜索基因型…", spellcheck: "false", "aria-label": "搜索基因型" },
+      attr: { type: "text", role: "searchbox", placeholder: "搜索基因型…", spellcheck: "false", autocomplete: "off", autocorrect: "off", autocapitalize: "off", enterkeyhint: "done", "aria-label": "搜索基因型" },
     });
     ginput.value = this.genotypeQuery;
     const gsummary = header.createDiv({ cls: "cb-genotype-summary" });

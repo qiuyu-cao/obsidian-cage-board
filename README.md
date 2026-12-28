@@ -4,7 +4,7 @@ A cage management board for animal facilities, built as an [Obsidian](https://ob
 
 Works on desktop and mobile. Fully offline — no network requests, no telemetry.
 
-> **Status:** version 1.9.0. The UI text is currently in Chinese, and the board reads a fixed set of vault conventions (see [Vault conventions](#vault-conventions)). Configurable paths and an English/i18n interface are planned.
+> **Status:** version 1.10.0. The UI text is currently in Chinese, and the board reads a fixed set of vault conventions (see [Vault conventions](#vault-conventions)). Configurable paths and an English/i18n interface are planned.
 
 ## Features
 
@@ -16,6 +16,7 @@ Works on desktop and mobile. Fully offline — no network requests, no telemetry
   - **Cage type** — select one or more values from the cage's `purpose` property.
   - Different filters intersect (AND); multiple values inside the genotype or cage-type filter are combined with OR. Active filter buttons have a purple outline. **Clear** resets all four filter conditions, while the keyword search has its own clear button.
 - **Live counts** — the result counter and each filter's option counts update for the other active conditions.
+- **Phone-friendly layout** — narrow screens use a two-row search area, single-column cards, larger tap targets, full-width filter menus, a horizontally scrollable mouse table with a sticky ID column, and Timeline dates wrapped below the task text.
 - **Search** — keyword search across selectable frontmatter fields, cage names, and mouse IDs.
 - **Interactive Timeline** — tick a task checkbox to write the completion back to the note. With the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin installed, completion dates and recurrence are handled by Tasks; otherwise a plain checkbox toggle is used.
 - **Drag to link** — drag a cage title or mouse ID into a note to insert a wikilink; drag a project note onto a card's `project` field to assign it.

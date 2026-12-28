@@ -366,13 +366,6 @@
 
 .cb-empty { color: var(--text-muted); padding: 24px; text-align: center; }
 
-/* ---- 手机：强制单列 ---- */
-@media (max-width: 600px) {
-  .cb-grid { grid-template-columns: 1fr !important; }
-  .cb-filterbar { gap: 6px; }
-  .cb-chip { padding: 3px 10px; }
-}
-
 /* ---------------- 搜索栏 ---------------- */
 .cb-searchbar {
   display: flex;
@@ -428,3 +421,262 @@
 }
 .cb-search-option:hover { background: var(--background-modifier-hover); }
 .cb-search-option input[type="checkbox"] { margin: 0; flex-shrink: 0; }
+
+/* ---------------- 手机（窄屏） ---------------- */
+@media (max-width: 600px) {
+  .cage-board-root {
+    padding: 10px 10px calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+
+  /* 搜索栏：第一行放检索域与结果数，第二行放占满宽度的输入框。 */
+  .cb-searchbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .cb-search-domains {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    max-width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .cb-search-count {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    justify-self: end;
+  }
+  .cb-search-input {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .cb-search-clear {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 16px;
+  }
+  .cb-search-menu {
+    left: 0;
+    right: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: min(60dvh, 360px);
+    box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .cb-search-option {
+    min-height: 40px;
+    padding: 7px 8px;
+  }
+  .cb-search-option input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* 筛选按钮：增大触控区域；过长标签在按钮内省略，避免撑破横向布局。 */
+  .cb-filterbar {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .cb-chip {
+    max-width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 12px;
+    font-size: 14px;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cb-chip-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cb-filter-clear {
+    flex-shrink: 0;
+    min-width: 56px;
+    margin-left: auto;
+  }
+
+  /* 弹层改为占满看板可用宽度，不超出屏幕；并增加可滚动高度。 */
+  .cb-proj-menu {
+    left: 0;
+    right: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: min(60dvh, 360px);
+    box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .cb-time-menu,
+  .cb-genotype-menu {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .cb-genotype-menu {
+    max-height: min(62dvh, 440px);
+  }
+  .cb-genotype-header {
+    padding: 8px;
+  }
+  .cb-genotype-search {
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .cb-genotype-summary {
+    line-height: 1.45;
+  }
+  .cb-genotype-list {
+    max-height: 45dvh;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .cb-proj-option {
+    min-height: 40px;
+    padding: 7px 8px;
+  }
+  .cb-proj-menu button.cb-menu-option {
+    min-height: 40px;
+    padding: 7px 8px;
+  }
+  .cb-proj-option,
+  .cb-proj-menu button.cb-menu-option {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cb-proj-opt-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cb-genotype-option,
+  .cb-purpose-option {
+    align-items: flex-start;
+  }
+  .cb-genotype-option input[type="checkbox"],
+  .cb-purpose-option input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+  }
+  .cb-genotype-count {
+    padding-top: 2px;
+  }
+
+  /* 卡片：单列、增大字号与可点击区域，避免长字段撑宽网格。 */
+  .cb-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px;
+  }
+  .cb-card {
+    min-width: 0;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .cb-card-head {
+    min-width: 0;
+    min-height: 32px;
+    gap: 8px;
+    row-gap: 6px;
+  }
+  .cb-card-title { font-size: 17px; }
+  .cb-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    padding: 2px 9px;
+  }
+  .cb-props {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 4px 10px;
+    font-size: 13px;
+  }
+  .cb-prop-value { overflow-wrap: anywhere; }
+  .cb-prop-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+    margin: -6px 0 -6px 4px;
+    padding: 0;
+    font-size: 16px;
+    vertical-align: middle;
+    touch-action: manipulation;
+  }
+  .cb-section-title {
+    margin-top: 4px;
+    padding-top: 6px;
+    font-size: 13px;
+  }
+  .cb-empty { padding: 18px 8px; }
+  .cb-rack-title { font-size: 14px; }
+
+  /* 小鼠表格保持可横向滚动，首列在小屏上固定，滚动时仍能看到编号。 */
+  .cb-mice-wrap {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .cb-mice-table { font-size: 13px; }
+  .cb-mice-table th,
+  .cb-mice-table td { padding: 7px 10px; }
+  .cb-mice-table th:first-child,
+  .cb-mice-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--background-primary);
+  }
+  .cb-mice-table th:first-child { background: var(--background-secondary); }
+  .cb-empty-mice { font-size: 13px; }
+
+  /* Timeline：日期可换到正文下方，复选框增大便于触控。 */
+  .cb-timeline { font-size: 13px; }
+  .cb-timeline .task-list-item {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 8px;
+    row-gap: 2px;
+    padding: 5px 4px;
+  }
+  .cb-timeline .task-list-item-checkbox {
+    grid-column: 1;
+    grid-row: 1;
+    width: 20px;
+    height: 20px;
+    margin: 1px 0 0 !important;
+  }
+  .cb-task-text {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .cb-task-date {
+    grid-column: 2;
+    font-size: 11px;
+  }
+  .cb-task-more { font-size: 12px; }
+}
